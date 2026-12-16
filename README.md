@@ -19,3 +19,13 @@ To use the components in your app, import them as follows:
 ```tsx
 import { Button } from "@/components/ui/button"
 ```
+
+## Backend
+
+The Express API lives in `backend/` and needs Node 22.18 or newer. `pnpm install` at the repo root installs both.
+
+```bash
+pnpm --filter backend dev
+```
+
+It runs on port 3000. To change that, copy `backend/.env.example` to `backend/.env`.
