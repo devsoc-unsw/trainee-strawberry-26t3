@@ -10,6 +10,12 @@ export default defineConfig([
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
+    rules: {
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_' },
+      ],
+    },
   },
   {
     files: ['frontend/**/*.{ts,tsx}'],
@@ -28,12 +34,6 @@ export default defineConfig([
     files: ['backend/**/*.ts'],
     languageOptions: {
       globals: globals.node,
-    },
-    rules: {
-      '@typescript-eslint/no-unused-vars': [
-        'error',
-        { argsIgnorePattern: '^_' },
-      ],
     },
   },
 ])
