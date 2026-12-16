@@ -1,4 +1,5 @@
 packages:
   - backend
+  - frontend
 minimumReleaseAgeExclude:
   - lucide-react@1.93.0
