@@ -9,5 +9,4 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" })
 })
 
-// Must stay after all routes
 app.use(errorHandler)
