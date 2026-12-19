@@ -23,3 +23,7 @@ dist-ssr
 
 .env
 backend/data
+
+AGENTS.md
+CLAUDE.md
+.claude
