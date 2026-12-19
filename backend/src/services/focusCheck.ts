@@ -19,8 +19,23 @@ export const ON_TASK_QUESTION = {
 }
 
 export const checkFocus = async (
-  _screenshot: Buffer,
-  _goal: string
+  screenshot: Buffer,
+  goal: string
 ): Promise<FocusResult> => {
-  throw new Error("checkFocus is not implemented")
+  const response = await fetch("http://localhost:11434/v1/systemone", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: MODEL,
+      state: describeScreenshot(goal),
+      images: [screenshot.toString("base64")],
+      questions: { onTask: ON_TASK_QUESTION },
+    }),
+  })
+  if (!response.ok) {
+    throw new Error(`Focus check failed: ${await response.text()}`)
+  }
+
+  const data: { answers: { onTask: { noul: number } } } = await response.json()
+  return { onTask: data.answers.onTask.noul >= 0.5 }
 }

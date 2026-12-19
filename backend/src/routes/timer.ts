@@ -1,5 +1,6 @@
 import { Router, type Response } from "express"
 import { requireAuth } from "../middlewares/requireAuth.ts"
+import { io } from "../socket.ts"
 import { roomStore } from "../store.ts"
 
 export const timerRouter = Router()
@@ -27,6 +28,7 @@ const setTimer = (
 
   room.timerStartedAt = timerStartedAt
   roomStore.write(rooms)
+  io.to(roomId).emit("timerChanged", timerStartedAt)
   res.json(room)
 }
 
