@@ -1,12 +1,5 @@
 import { Router } from "express"
 import { createHash, randomUUID } from "node:crypto"
-import type {
-  AuthResponse,
-  LoginBody,
-  SignupBody,
-  StoredUser,
-  User,
-} from "../types.ts"
 import { userStore } from "../store.ts"
 
 export const authRouter = Router()
