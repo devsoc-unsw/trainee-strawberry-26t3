@@ -7,6 +7,7 @@ import type {
   RoomBody,
   RoomSummary,
   SignupBody,
+  UpdateGoalBody,
   UpdateProfileBody,
   User,
 } from "backend/types"
@@ -59,6 +60,8 @@ export const api = {
     request<Room>("POST", `/rooms/${roomId}/timer/start`),
   stopTimer: (roomId: string) =>
     request<Room>("POST", `/rooms/${roomId}/timer/stop`),
+  updateGoal: (roomId: string, body: UpdateGoalBody) =>
+    request<Room>("PATCH", `/rooms/${roomId}/goal`, body),
   sendScreenshot: (roomId: string, screenshot: Blob) =>
     request<FocusResult>("POST", `/rooms/${roomId}/screenshot`, screenshot),
 }
