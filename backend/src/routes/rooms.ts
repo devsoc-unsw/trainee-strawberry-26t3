@@ -58,13 +58,75 @@ roomsRouter.post("/", (req, res) => {
 })
 
 roomsRouter.get("/:roomId", (_req, res) => {
-  res.status(501).json({ message: "View room is not implemented" })
+  const roomId = _req.params.roomId
+
+  const room = roomStore.read().find((r) => r.id === roomId)
+
+  if (!room) {
+    res.status(404).json({ message: "Room not found" })
+    return
+  }
+
+  res.json(room)
 })
 
 roomsRouter.patch("/:roomId", (_req, res) => {
-  res.status(501).json({ message: "Edit room is not implemented" })
+  const { roomId } = _req.params
+
+  const room = roomStore.read().find((r) => r.id === roomId)
+
+  if (!room) {
+    res.status(404).json({ message: "Room not found" })
+    return
+  }
+
+  const body: unknown = _req.body
+
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    res.status(400).json({ message: "Invalid room details" })
+    return
+  }
+
+  const { name, isPrivate, maxMembers, focusMinutes, breakMinutes } = body as Partial<RoomBody>
+
+  if (
+    (name !== undefined && (typeof name !== "string" || !name.trim())) ||
+    (isPrivate !== undefined && typeof isPrivate !== "boolean") ||
+    (maxMembers !== undefined && (!Number.isInteger(maxMembers) || maxMembers <= 0)) ||
+    (focusMinutes !== undefined && (!Number.isInteger(focusMinutes) || focusMinutes <= 0)) ||
+    (breakMinutes !== undefined && (!Number.isInteger(breakMinutes) || breakMinutes <= 0))
+  ) {
+    res.status(400).json({ message: "Invalid room details" })
+    return
+  }
+
+  // change the room details
+  if (name !== undefined) room.name = name.trim()
+  if (isPrivate !== undefined) room.isPrivate = isPrivate
+  if (maxMembers !== undefined) room.maxMembers = maxMembers
+  if (focusMinutes !== undefined) room.focusMinutes = focusMinutes
+  if (breakMinutes !== undefined) room.breakMinutes = breakMinutes
+
+  // save the updated room
+  const rooms = roomStore.read()
+  const index = rooms.findIndex((r) => r.id === roomId)
+  rooms[index] = room
+  roomStore.write(rooms)
+
+  res.status(200).json(room)
 })
 
 roomsRouter.post("/:roomId/join", (_req, res) => {
-  res.status(501).json({ message: "Join room is not implemented" })
+  const roomId = _req.params.roomId
+
+  const room = roomStore.read().find((r) => r.id === roomId)
+
+  if (!room) {
+    res.status(404).json({ message: "Room not found" })
+    return
+  }
+
+  room.members.push({ userId: "demo-user", displayName: "Demo User", goal: "Demo Goal" }) // TODO
+
+  res.status(200).json({ message: "Successfully joined room" })
 })
