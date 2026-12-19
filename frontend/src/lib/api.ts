@@ -1,6 +1,9 @@
 import type {
   AuthResponse,
+  JoinRoomBody,
   LoginBody,
+  Room,
+  RoomBody,
   RoomSummary,
   SignupBody,
   UpdateProfileBody,
@@ -39,8 +42,20 @@ export const api = {
     request<AuthResponse>("POST", "/auth/signup", body),
   login: (body: LoginBody) =>
     request<AuthResponse>("POST", "/auth/login", body),
+
   getProfile: () => request<User>("GET", "/profile"),
   updateProfile: (body: UpdateProfileBody) =>
     request<User>("PATCH", "/profile", body),
   getRooms: () => request<RoomSummary[]>("GET", "/rooms"),
+  createRoom: (roomDetails: RoomBody) =>
+    request<Room>("POST", "/rooms", roomDetails),
+  getRoom: (roomId: string) => request<Room>("GET", `/rooms/${roomId}`),
+  updateRoom: (roomId: string, roomDetails: Partial<RoomBody>) =>
+    request<Room>("PATCH", `/rooms/${roomId}`, roomDetails),
+  joinRoom: (roomId: string, details: JoinRoomBody) =>
+    request<Room>("POST", `/rooms/${roomId}/join`, details),
+  startTimer: (roomId: string) =>
+    request<Room>("POST", `/rooms/${roomId}/timer/start`),
+  stopTimer: (roomId: string) =>
+    request<Room>("POST", `/rooms/${roomId}/timer/stop`),
 }
