@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { Router } from "express"
 import { requireAuth } from "../middlewares/requireAuth.ts"
 import { roomStore } from "../store.ts"
-import type { Room, RoomBody, RoomSummary } from "../types.ts"
+import type { JoinRoomBody, Room, RoomBody, RoomSummary } from "../types.ts"
 
 export const roomsRouter = Router()
 
@@ -22,23 +22,36 @@ roomsRouter.get("/", (_req, res) => {
 })
 
 roomsRouter.post("/", requireAuth, (req, res) => {
+  const body: unknown = req.body
+
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    res.status(400).json({ message: "Invalid room details" })
+    return
+  }
+
   const { name, isPrivate, maxMembers, focusMinutes, breakMinutes } =
-    req.body as Partial<RoomBody>
+    body as Partial<RoomBody>
 
   if (
     typeof name !== "string" ||
     !name.trim() ||
     typeof isPrivate !== "boolean" ||
     typeof maxMembers !== "number" ||
+    !Number.isInteger(maxMembers) ||
+    maxMembers <= 0 ||
     typeof focusMinutes !== "number" ||
-    typeof breakMinutes !== "number"
+    !Number.isInteger(focusMinutes) ||
+    focusMinutes <= 0 ||
+    typeof breakMinutes !== "number" ||
+    !Number.isInteger(breakMinutes) ||
+    breakMinutes <= 0
   ) {
     res.status(400).json({ message: "Invalid room details" })
     return
   }
 
   const rooms = roomStore.read()
-
+  const user = res.locals.user
   const newRoom: Room = {
     id: randomUUID(),
     code: randomBytes(3).toString("hex").toUpperCase(),
@@ -48,8 +61,14 @@ roomsRouter.post("/", requireAuth, (req, res) => {
     focusMinutes,
     breakMinutes,
     timerStartedAt: null,
-    ownerId: res.locals.user.id,
-    members: [],
+    ownerId: user.id,
+    members: [
+      {
+        userId: user.id,
+        displayName: user.displayName,
+        goal: "Hosting this room",
+      },
+    ],
   }
 
   rooms.push(newRoom)
@@ -60,11 +79,17 @@ roomsRouter.post("/", requireAuth, (req, res) => {
 
 roomsRouter.get("/:roomId", requireAuth, (_req, res) => {
   const roomId = _req.params.roomId
-
-  const room = roomStore.read().find((r) => r.id === roomId)
+  const room = roomStore.read().find((item) => item.id === roomId)
 
   if (!room) {
     res.status(404).json({ message: "Room not found" })
+    return
+  }
+
+  const user = res.locals.user
+  const isMember = room.members.some((member) => member.userId === user.id)
+  if (room.isPrivate && room.ownerId !== user.id && !isMember) {
+    res.json({ ...room, code: "" })
     return
   }
 
@@ -73,8 +98,62 @@ roomsRouter.get("/:roomId", requireAuth, (_req, res) => {
 
 roomsRouter.patch("/:roomId", requireAuth, (_req, res) => {
   const { roomId } = _req.params
+  const rooms = roomStore.read()
+  const room = rooms.find((item) => item.id === roomId)
 
-  const room = roomStore.read().find((r) => r.id === roomId)
+  if (!room) {
+    res.status(404).json({ message: "Room not found" })
+    return
+  }
+
+  if (room.ownerId !== res.locals.user.id) {
+    res.status(403).json({ message: "Only the room owner can edit this room" })
+    return
+  }
+
+  const body: unknown = _req.body
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    res.status(400).json({ message: "Invalid room details" })
+    return
+  }
+
+  const { name, isPrivate, maxMembers, focusMinutes, breakMinutes } =
+    body as Partial<RoomBody>
+
+  if (
+    (name !== undefined && (typeof name !== "string" || !name.trim())) ||
+    (isPrivate !== undefined && typeof isPrivate !== "boolean") ||
+    (maxMembers !== undefined &&
+      (typeof maxMembers !== "number" ||
+        !Number.isInteger(maxMembers) ||
+        maxMembers <= 0)) ||
+    (focusMinutes !== undefined &&
+      (typeof focusMinutes !== "number" ||
+        !Number.isInteger(focusMinutes) ||
+        focusMinutes <= 0)) ||
+    (breakMinutes !== undefined &&
+      (typeof breakMinutes !== "number" ||
+        !Number.isInteger(breakMinutes) ||
+        breakMinutes <= 0))
+  ) {
+    res.status(400).json({ message: "Invalid room details" })
+    return
+  }
+
+  if (name !== undefined) room.name = name.trim()
+  if (isPrivate !== undefined) room.isPrivate = isPrivate
+  if (maxMembers !== undefined) room.maxMembers = maxMembers
+  if (focusMinutes !== undefined) room.focusMinutes = focusMinutes
+  if (breakMinutes !== undefined) room.breakMinutes = breakMinutes
+
+  roomStore.write(rooms)
+  res.json(room)
+})
+
+roomsRouter.post("/:roomId/join", requireAuth, (_req, res) => {
+  const { roomId } = _req.params
+  const rooms = roomStore.read()
+  const room = rooms.find((item) => item.id === roomId)
 
   if (!room) {
     res.status(404).json({ message: "Room not found" })
@@ -82,53 +161,44 @@ roomsRouter.patch("/:roomId", requireAuth, (_req, res) => {
   }
 
   const body: unknown = _req.body
-
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    res.status(400).json({ message: "Invalid room details" })
+    res.status(400).json({ message: "Please provide a goal and room code" })
     return
   }
 
-  const { name, isPrivate, maxMembers, focusMinutes, breakMinutes } = body as Partial<RoomBody>
-
+  const { goal, code } = body as Partial<JoinRoomBody>
   if (
-    (name !== undefined && (typeof name !== "string" || !name.trim())) ||
-    (isPrivate !== undefined && typeof isPrivate !== "boolean") ||
-    (maxMembers !== undefined && (!Number.isInteger(maxMembers) || maxMembers <= 0)) ||
-    (focusMinutes !== undefined && (!Number.isInteger(focusMinutes) || focusMinutes <= 0)) ||
-    (breakMinutes !== undefined && (!Number.isInteger(breakMinutes) || breakMinutes <= 0))
+    typeof goal !== "string" ||
+    !goal.trim() ||
+    (code !== undefined && typeof code !== "string")
   ) {
-    res.status(400).json({ message: "Invalid room details" })
+    res
+      .status(400)
+      .json({ message: "Please provide a goal and a valid room code" })
     return
   }
 
-  // change the room details
-  if (name !== undefined) room.name = name.trim()
-  if (isPrivate !== undefined) room.isPrivate = isPrivate
-  if (maxMembers !== undefined) room.maxMembers = maxMembers
-  if (focusMinutes !== undefined) room.focusMinutes = focusMinutes
-  if (breakMinutes !== undefined) room.breakMinutes = breakMinutes
+  const user = res.locals.user
+  if (room.members.some((member) => member.userId === user.id)) {
+    res.json(room)
+    return
+  }
 
-  // save the updated room
-  const rooms = roomStore.read()
-  const index = rooms.findIndex((r) => r.id === roomId)
-  rooms[index] = room
+  if (room.isPrivate && code?.trim().toUpperCase() !== room.code) {
+    res.status(403).json({ message: "That room code is not correct" })
+    return
+  }
+
+  if (room.members.length >= room.maxMembers) {
+    res.status(409).json({ message: "This room is full" })
+    return
+  }
+
+  room.members.push({
+    userId: user.id,
+    displayName: user.displayName,
+    goal: goal.trim(),
+  })
   roomStore.write(rooms)
-
-  res.status(200).json(room)
-})
-
-roomsRouter.post("/:roomId/join", requireAuth, (_req, res) => {
-  const roomId = _req.params.roomId
-
-  const room = roomStore.read().find((r) => r.id === roomId)
-
-  if (!room) {
-    res.status(404).json({ message: "Room not found" })
-    return
-  }
-
-  const { id: userId, displayName } = res.locals.user
-  room.members.push({ userId, displayName, goal: "Demo Goal" }) // TODO
-
-  res.status(200).json({ message: "Successfully joined room" })
+  res.json(room)
 })
