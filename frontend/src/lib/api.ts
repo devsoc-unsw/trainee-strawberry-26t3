@@ -1,5 +1,6 @@
 import type {
   AuthResponse,
+  FocusResult,
   JoinRoomBody,
   LoginBody,
   Room,
@@ -58,4 +59,6 @@ export const api = {
     request<Room>("POST", `/rooms/${roomId}/timer/start`),
   stopTimer: (roomId: string) =>
     request<Room>("POST", `/rooms/${roomId}/timer/stop`),
+  sendScreenshot: (roomId: string, screenshot: Blob) =>
+    request<FocusResult>("POST", `/rooms/${roomId}/screenshot`, screenshot),
 }

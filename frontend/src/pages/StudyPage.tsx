@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router"
-import type { Room } from "backend/types"
-import { ArrowLeft, Pause, Play, Users } from "lucide-react"
+import type { Member, Room } from "backend/types"
+import { ArrowLeft, Monitor, Pause, Play, Users } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
+import { captureScreenshot } from "@/lib/screenshot"
+import { socket } from "@/lib/socket"
 import { getTimerState } from "@/lib/timer"
 
 export const StudyPage = () => {
@@ -16,6 +19,8 @@ export const StudyPage = () => {
   const [loading, setLoading] = useState(true)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState("")
+  const [sharing, setSharing] = useState(false)
+  const streamRef = useRef<MediaStream | null>(null)
 
   useEffect(() => {
     let active = true
@@ -49,10 +54,80 @@ export const StudyPage = () => {
     }
   }, [roomId])
 
+  useEffect(() => {
+    socket.connect()
+    socket.emit("joinRoom", roomId)
+    const onOffTask = (member: Member) => {
+      const message =
+        member.userId === user?.id
+          ? "You're off task. Get back on track."
+          : `${member.displayName} is off task. Get them back on track.`
+      toast.warning(message)
+      speechSynthesis.speak(new SpeechSynthesisUtterance(message))
+    }
+    const onTimerChanged = (timerStartedAt: Room["timerStartedAt"]) => {
+      setRoom((current) => current && { ...current, timerStartedAt })
+      setNow(new Date())
+    }
+    socket.on("offTask", onOffTask)
+    socket.on("timerChanged", onTimerChanged)
+    return () => {
+      socket.emit("leaveRoom", roomId)
+      socket.off("offTask", onOffTask)
+      socket.off("timerChanged", onTimerChanged)
+      socket.disconnect()
+    }
+  }, [roomId, user?.id])
+
   const timer = useMemo(
     () => (room ? getTimerState(room, now) : null),
     [room, now]
   )
+
+  const focusing = timer?.phase === "focus"
+
+  useEffect(() => {
+    if (!sharing || !focusing) return
+    const check = async () => {
+      const stream = streamRef.current
+      if (!stream) return
+      try {
+        await api.sendScreenshot(roomId, await captureScreenshot(stream))
+      } catch (cause) {
+        console.error(cause)
+      }
+    }
+    const checkId = window.setInterval(() => void check(), 15_000)
+    return () => window.clearInterval(checkId)
+  }, [sharing, focusing, roomId])
+
+  useEffect(
+    () => () => streamRef.current?.getTracks().forEach((track) => track.stop()),
+    []
+  )
+
+  const stopSharing = () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop())
+    streamRef.current = null
+    setSharing(false)
+  }
+
+  const toggleSharing = async () => {
+    if (sharing) {
+      stopSharing()
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+      })
+      stream.getVideoTracks()[0]?.addEventListener("ended", stopSharing)
+      streamRef.current = stream
+      setSharing(true)
+    } catch {
+      // The user cancelled the screen picker.
+    }
+  }
 
   const toggleTimer = async () => {
     if (!room) return
@@ -189,9 +264,13 @@ export const StudyPage = () => {
                 ? "Start focus session"
                 : "Stop session"}
           </Button>
+          <Button variant="outline" onClick={toggleSharing}>
+            <Monitor data-icon="inline-start" />
+            {sharing ? "Stop sharing screen" : "Share screen"}
+          </Button>
           <p className="max-w-md text-sm text-muted-foreground">
-            Everyone in this room shares the same timer. It refreshes
-            automatically while you study.
+            Everyone in this room shares the same timer. While you share your
+            screen, it's checked every 15 seconds during focus time.
           </p>
           {error && (
             <p className="text-sm text-destructive" role="alert">
