@@ -1,4 +1,4 @@
-# Study Rooms
+# FocusLobby
 
 This is a study timer app for groups. Everyone in a room shares the same focus and break timer, and the room gets an alert when someone goes off task.
 
