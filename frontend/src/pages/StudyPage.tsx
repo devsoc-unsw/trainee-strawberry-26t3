@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router"
 import type { Member, Room } from "backend/types"
 import { ArrowLeft, Monitor, Pause, Play, Users } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { captureScreenshot } from "@/lib/screenshot"
@@ -20,6 +22,8 @@ export const StudyPage = () => {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState("")
   const [sharing, setSharing] = useState(false)
+  const [goalDraft, setGoalDraft] = useState<string | null>(null)
+  const [savingGoal, setSavingGoal] = useState(false)
   const streamRef = useRef<MediaStream | null>(null)
 
   useEffect(() => {
@@ -129,6 +133,23 @@ export const StudyPage = () => {
     }
   }
 
+  const saveGoal = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!goalDraft?.trim()) return
+    setSavingGoal(true)
+    try {
+      setRoom(await api.updateGoal(roomId, { goal: goalDraft }))
+      setGoalDraft(null)
+      toast.success("Goal updated")
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error ? cause.message : "Could not update your goal."
+      )
+    } finally {
+      setSavingGoal(false)
+    }
+  }
+
   const toggleTimer = async () => {
     if (!room) return
     setWorking(true)
@@ -171,7 +192,8 @@ export const StudyPage = () => {
     )
   }
 
-  if (!room.members.some((member) => member.userId === user?.id)) {
+  const me = room.members.find((member) => member.userId === user?.id)
+  if (!me) {
     return (
       <div className="mx-auto max-w-lg space-y-4 py-12 text-center">
         <h1 className="text-2xl font-semibold">Join this room to study</h1>
@@ -279,6 +301,23 @@ export const StudyPage = () => {
           )}
         </CardContent>
       </Card>
+
+      <form onSubmit={saveGoal} className="flex flex-col gap-2">
+        <Label htmlFor="study-goal">What are you working on?</Label>
+        <div className="flex gap-2">
+          <Input
+            id="study-goal"
+            value={goalDraft ?? me.goal}
+            onChange={(event) => setGoalDraft(event.target.value)}
+          />
+          <Button
+            type="submit"
+            disabled={savingGoal || goalDraft === null || !goalDraft.trim()}
+          >
+            Save
+          </Button>
+        </div>
+      </form>
 
       <section className="space-y-3">
         <h2 className="font-semibold">Working alongside you</h2>

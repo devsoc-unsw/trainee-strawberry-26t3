@@ -60,6 +60,8 @@ export type RoomBody = Pick<
   "name" | "isPrivate" | "maxMembers" | "focusMinutes" | "breakMinutes"
 >
 
+export type UpdateGoalBody = Pick<Member, "goal">
+
 export type JoinRoomBody = {
   goal: string
   code?: string

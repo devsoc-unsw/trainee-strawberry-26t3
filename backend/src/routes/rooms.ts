@@ -2,7 +2,13 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { Router } from "express"
 import { requireAuth } from "../middlewares/requireAuth.ts"
 import { roomStore } from "../store.ts"
-import type { JoinRoomBody, Room, RoomBody, RoomSummary } from "../types.ts"
+import type {
+  JoinRoomBody,
+  Room,
+  RoomBody,
+  RoomSummary,
+  UpdateGoalBody,
+} from "../types.ts"
 
 export const roomsRouter = Router()
 
@@ -199,6 +205,31 @@ roomsRouter.post("/:roomId/join", requireAuth, (_req, res) => {
     displayName: user.displayName,
     goal: goal.trim(),
   })
+  roomStore.write(rooms)
+  res.json(room)
+})
+
+roomsRouter.patch("/:roomId/goal", requireAuth, (req, res) => {
+  const rooms = roomStore.read()
+  const room = rooms.find((item) => item.id === req.params.roomId)
+  if (!room) {
+    res.status(404).json({ message: "Room not found" })
+    return
+  }
+
+  const member = room.members.find((item) => item.userId === res.locals.user.id)
+  if (!member) {
+    res.status(403).json({ message: "Join this room first" })
+    return
+  }
+
+  const { goal } = (req.body ?? {}) as Partial<UpdateGoalBody>
+  if (typeof goal !== "string" || !goal.trim()) {
+    res.status(400).json({ message: "Please provide a goal" })
+    return
+  }
+
+  member.goal = goal.trim()
   roomStore.write(rooms)
   res.json(room)
 })
