@@ -1,24 +1,46 @@
-import type { RoomSummary } from "backend/types"
+import type {
+  AuthResponse,
+  LoginBody,
+  RoomSummary,
+  SignupBody,
+  UpdateProfileBody,
+  User,
+} from "backend/types"
+import { clearToken, getToken } from "@/lib/auth"
 
 const request = async <T>(
   method: "GET" | "POST" | "PATCH",
   path: string,
   body?: object
 ): Promise<T> => {
+  const token = getToken()
+  const headers: Record<string, string> = {}
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (body && !(body instanceof Blob)) {
+    headers["Content-Type"] = "application/json"
+  }
+
   const response = await fetch(`/api${path}`, {
     method,
+    headers,
     ...(body instanceof Blob
       ? { body }
-      : body && {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }),
+      : body && { body: JSON.stringify(body) }),
   })
+  if (response.status === 401) clearToken()
+
   const data = await response.json()
   if (!response.ok) throw new Error(data.message)
   return data
 }
 
 export const api = {
+  signup: (body: SignupBody) =>
+    request<AuthResponse>("POST", "/auth/signup", body),
+  login: (body: LoginBody) =>
+    request<AuthResponse>("POST", "/auth/login", body),
+  getProfile: () => request<User>("GET", "/profile"),
+  updateProfile: (body: UpdateProfileBody) =>
+    request<User>("PATCH", "/profile", body),
   getRooms: () => request<RoomSummary[]>("GET", "/rooms"),
 }

@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto"
 import { Router } from "express"
+import { requireAuth } from "../middlewares/requireAuth.ts"
 import { roomStore } from "../store.ts"
 import type { Room, RoomBody, RoomSummary } from "../types.ts"
 
@@ -20,7 +21,7 @@ roomsRouter.get("/", (_req, res) => {
   res.json(summaries)
 })
 
-roomsRouter.post("/", (req, res) => {
+roomsRouter.post("/", requireAuth, (req, res) => {
   const { name, isPrivate, maxMembers, focusMinutes, breakMinutes } =
     req.body as Partial<RoomBody>
 
@@ -47,7 +48,7 @@ roomsRouter.post("/", (req, res) => {
     focusMinutes,
     breakMinutes,
     timerStartedAt: null,
-    ownerId: "demo-user", // TODO
+    ownerId: res.locals.user.id,
     members: [],
   }
 
@@ -57,7 +58,7 @@ roomsRouter.post("/", (req, res) => {
   res.status(201).json(newRoom)
 })
 
-roomsRouter.get("/:roomId", (_req, res) => {
+roomsRouter.get("/:roomId", requireAuth, (_req, res) => {
   const roomId = _req.params.roomId
 
   const room = roomStore.read().find((r) => r.id === roomId)
@@ -70,7 +71,7 @@ roomsRouter.get("/:roomId", (_req, res) => {
   res.json(room)
 })
 
-roomsRouter.patch("/:roomId", (_req, res) => {
+roomsRouter.patch("/:roomId", requireAuth, (_req, res) => {
   const { roomId } = _req.params
 
   const room = roomStore.read().find((r) => r.id === roomId)
@@ -116,7 +117,7 @@ roomsRouter.patch("/:roomId", (_req, res) => {
   res.status(200).json(room)
 })
 
-roomsRouter.post("/:roomId/join", (_req, res) => {
+roomsRouter.post("/:roomId/join", requireAuth, (_req, res) => {
   const roomId = _req.params.roomId
 
   const room = roomStore.read().find((r) => r.id === roomId)
@@ -126,7 +127,8 @@ roomsRouter.post("/:roomId/join", (_req, res) => {
     return
   }
 
-  room.members.push({ userId: "demo-user", displayName: "Demo User", goal: "Demo Goal" }) // TODO
+  const { id: userId, displayName } = res.locals.user
+  room.members.push({ userId, displayName, goal: "Demo Goal" }) // TODO
 
   res.status(200).json({ message: "Successfully joined room" })
 })
